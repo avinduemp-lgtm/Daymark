@@ -1,0 +1,6 @@
+{
+  "name": "Daymark — Desktop Task & Reminder Studio",
+  "description": "Minimal, colorful Windows 10 desktop task tracker with inline notes, archive folder, desktop widget mode, and Samsung Android push reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
