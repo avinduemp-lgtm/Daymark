@@ -11,7 +11,8 @@ import {
   Webhook,
 } from 'lucide-react';
 import type {MobileSyncSettings, PushSubscriptionRecord} from '../types';
-import {subscribeBrowserPush} from '../utils/pushClient';
+import {showNativeNotification, subscribeBrowserPush} from '../utils/pushClient';
+import {dispatchSamsungNotification} from '../utils/samsungNotify';
 import {playReminderChime} from '../utils/sound';
 
 interface SamsungSyncViewProps {
@@ -38,7 +39,8 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
   const [ntfyQrDataUrl, setNtfyQrDataUrl] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ok: boolean; text: string} | null>(null);
+  const [desktopTestMsg, setDesktopTestMsg] = useState<string | null>(null);
   const [testingSamsung, setTestingSamsung] = useState(false);
 
   useEffect(() => {
@@ -85,47 +87,54 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
     setPushStatus(result.message);
   };
 
+  const handleTestDesktopNotification = async () => {
+    if (!('Notification' in window)) {
+      setDesktopTestMsg('This browser does not support desktop notifications.');
+      return;
+    }
+    const perm =
+      Notification.permission === 'granted'
+        ? 'granted'
+        : await Notification.requestPermission();
+    if (perm !== 'granted') {
+      setDesktopTestMsg('Please allow notifications in your browser address bar first.');
+      return;
+    }
+    await showNativeNotification(
+      'Daymark Desktop Alert',
+      'Windows 10 notification alerts are active and working.',
+      'test-desktop'
+    );
+    playReminderChime();
+    setDesktopTestMsg('Desktop popup notification and chime triggered.');
+  };
+
   const handleSaveMobileSettings = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateSettings({
       ntfyTopic: ntfyTopicInput.trim(),
       webhookUrl: webhookInput.trim(),
     });
-    setTestResult('Samsung notification settings saved.');
+    setTestResult({ok: true, text: 'Samsung notification settings saved.'});
   };
 
   const handleSendTestAlert = async () => {
     setTestingSamsung(true);
     setTestResult(null);
+    onUpdateSettings({
+      ntfyTopic: ntfyTopicInput.trim(),
+      webhookUrl: webhookInput.trim(),
+    });
     try {
-      const resp = await fetch('/api/notify/samsung', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          roomId,
-          title: 'Daymark Test Reminder',
-          body: 'Your Windows 10 desktop and Samsung Android phone are connected.',
-          priority: 'high',
-          ntfyTopic: ntfyTopicInput.trim(),
-          webhookUrl: webhookInput.trim(),
-        }),
+      const res = await dispatchSamsungNotification({
+        roomId,
+        title: 'Daymark Test Reminder',
+        body: 'Your Windows 10 desktop and Samsung Android phone are connected.',
+        priority: 'high',
+        ntfyTopic: ntfyTopicInput.trim(),
+        webhookUrl: webhookInput.trim(),
       });
-      const data = await resp.json();
-      if (data.ok && data.results) {
-        const parts: string[] = [];
-        if (data.results.ntfy?.sent) parts.push(`ntfy: ${data.results.ntfy.detail}`);
-        if (data.results.webPush?.sent > 0) parts.push(`Web Push: sent to ${data.results.webPush.sent} device(s)`);
-        if (data.results.webhook?.sent) parts.push('Webhook: delivered');
-        setTestResult(
-          parts.length > 0
-            ? `Alert sent (${parts.join(' · ')})`
-            : 'No active Samsung channel responded yet. Configure an ntfy topic or subscribe from your Samsung phone first.'
-        );
-      } else {
-        setTestResult('Could not send test alert.');
-      }
-    } catch {
-      setTestResult('Network error while contacting notification server.');
+      setTestResult({ok: res.ok, text: res.summary});
     } finally {
       setTestingSamsung(false);
     }
@@ -138,7 +147,7 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
           Samsung Android &amp; Desktop Notification Alerts
         </h2>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Connect your Samsung Galaxy phone so task reminders ring and pop up automatically on mobile, even when your PC is off.
+          Connect your Samsung Galaxy phone so task reminders ring and pop up directly on your phone.
         </p>
       </div>
 
@@ -241,8 +250,14 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
             </div>
 
             {testResult && (
-              <p className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800 dark:border-blue-900 dark:bg-blue-950/50 dark:text-blue-200">
-                {testResult}
+              <p
+                className={`rounded-lg border px-3 py-2 text-xs ${
+                  testResult.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200'
+                    : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
+                }`}
+              >
+                {testResult.text}
               </p>
             )}
           </form>
@@ -327,22 +342,31 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
               Windows 10 Desktop Alert Preferences
             </h3>
             <div className="mt-3 space-y-3">
-              <label className="flex items-center justify-between text-sm text-slate-700 dark:text-slate-300">
-                <span className="flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                   <Bell className="h-4 w-4 text-blue-600" />
                   <span>Show Windows Notification Center popups</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={settings.desktopAlertsEnabled}
-                  onChange={(e) =>
-                    onUpdateSettings({desktopAlertsEnabled: e.target.checked})
-                  }
-                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
-                />
-              </label>
+                </label>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void handleTestDesktopNotification()}
+                    className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400 whitespace-nowrap"
+                  >
+                    Test popup
+                  </button>
+                  <input
+                    type="checkbox"
+                    checked={settings.desktopAlertsEnabled}
+                    onChange={(e) =>
+                      onUpdateSettings({desktopAlertsEnabled: e.target.checked})
+                    }
+                    className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+                  />
+                </div>
+              </div>
 
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                   <Volume2 className="h-4 w-4 text-amber-500" />
                   <span>Play chime sound on due reminder</span>
@@ -351,7 +375,7 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
                   <button
                     type="button"
                     onClick={() => playReminderChime()}
-                    className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400 whitespace-nowrap"
                   >
                     Test chime
                   </button>
@@ -365,6 +389,12 @@ export const SamsungSyncView: React.FC<SamsungSyncViewProps> = ({
                   />
                 </div>
               </div>
+
+              {desktopTestMsg && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  {desktopTestMsg}
+                </p>
+              )}
             </div>
           </div>
         </div>

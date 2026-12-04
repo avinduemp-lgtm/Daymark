@@ -1,1 +1,168 @@
-{}
+{
+  "dm-4182": {
+    "roomId": "dm-4182",
+    "tasks": [
+      {
+        "id": "task-welcome-1",
+        "title": "Finalize Q4 project milestone schedule",
+        "category": "work",
+        "priority": "high",
+        "status": "active",
+        "dueAt": "2026-12-04T05:09:04.947Z",
+        "reminderEnabled": true,
+        "reminderMinutesBefore": 10,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w1-1",
+            "content": "Confirm client delivery dates with design & engineering leads.",
+            "createdAt": "2026-12-04T03:09:04.947Z"
+          },
+          {
+            "id": "note-w1-2",
+            "content": "Attach budget breakdown spreadsheet before sending recap.",
+            "createdAt": "2026-12-04T03:09:04.947Z"
+          }
+        ],
+        "createdAt": "2026-12-04T03:09:04.947Z",
+        "completedAt": null
+      },
+      {
+        "id": "task-welcome-2",
+        "title": "Pair Samsung Galaxy phone for mobile reminders",
+        "category": "focus",
+        "priority": "medium",
+        "status": "active",
+        "dueAt": "2026-12-05T09:30:00.000Z",
+        "reminderEnabled": true,
+        "reminderMinutesBefore": 0,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w2-1",
+            "content": "Open Samsung Sync tab, scan QR code or copy ntfy channel topic.",
+            "createdAt": "2026-12-04T03:09:04.947Z"
+          }
+        ],
+        "createdAt": "2026-12-04T03:09:04.947Z",
+        "completedAt": null
+      },
+      {
+        "id": "task-welcome-3",
+        "title": "Install Daymark as a Windows 10 Desktop App & Widget",
+        "category": "personal",
+        "priority": "low",
+        "status": "archived",
+        "dueAt": "2026-12-03T05:09:04.947Z",
+        "reminderEnabled": false,
+        "reminderMinutesBefore": 0,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w3-1",
+            "content": "Completed tasks automatically move here with their exact completion timestamp.",
+            "createdAt": "2026-12-03T05:09:04.947Z"
+          }
+        ],
+        "createdAt": "2026-12-03T05:09:04.947Z",
+        "completedAt": "2026-12-03T05:09:04.947Z"
+      }
+    ],
+    "settings": {
+      "ntfyTopic": "daymark-dm-4182",
+      "webhookUrl": "",
+      "autoNotifySamsung": true,
+      "desktopAlertsEnabled": true,
+      "soundEnabled": true,
+      "deviceName": "Windows 10 Desktop"
+    },
+    "subscriptions": [],
+    "updatedAt": "2026-12-04T03:09:04.947Z"
+  },
+  "smoke-check": {
+    "roomId": "smoke-check",
+    "tasks": [
+      {
+        "id": "task-welcome-1",
+        "title": "Finalize Q4 project milestone schedule",
+        "category": "work",
+        "priority": "high",
+        "status": "active",
+        "dueAt": "2026-12-04T05:09:17.452Z",
+        "reminderEnabled": true,
+        "reminderMinutesBefore": 10,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w1-1",
+            "content": "Confirm client delivery dates with design & engineering leads.",
+            "createdAt": "2026-12-04T03:09:17.452Z"
+          },
+          {
+            "id": "note-w1-2",
+            "content": "Attach budget breakdown spreadsheet before sending recap.",
+            "createdAt": "2026-12-04T03:09:17.452Z"
+          }
+        ],
+        "createdAt": "2026-12-04T03:09:17.452Z",
+        "completedAt": null
+      },
+      {
+        "id": "task-welcome-2",
+        "title": "Pair Samsung Galaxy phone for mobile reminders",
+        "category": "focus",
+        "priority": "medium",
+        "status": "active",
+        "dueAt": "2026-12-05T09:30:00.000Z",
+        "reminderEnabled": true,
+        "reminderMinutesBefore": 0,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w2-1",
+            "content": "Open Samsung Sync tab, scan QR code or copy ntfy channel topic.",
+            "createdAt": "2026-12-04T03:09:17.452Z"
+          }
+        ],
+        "createdAt": "2026-12-04T03:09:17.452Z",
+        "completedAt": null
+      },
+      {
+        "id": "task-welcome-3",
+        "title": "Install Daymark as a Windows 10 Desktop App & Widget",
+        "category": "personal",
+        "priority": "low",
+        "status": "archived",
+        "dueAt": "2026-12-03T05:09:17.452Z",
+        "reminderEnabled": false,
+        "reminderMinutesBefore": 0,
+        "reminderDispatchedAt": null,
+        "recurrence": "none",
+        "notes": [
+          {
+            "id": "note-w3-1",
+            "content": "Completed tasks automatically move here with their exact completion timestamp.",
+            "createdAt": "2026-12-03T05:09:17.452Z"
+          }
+        ],
+        "createdAt": "2026-12-03T05:09:17.452Z",
+        "completedAt": "2026-12-03T05:09:17.452Z"
+      }
+    ],
+    "settings": {
+      "ntfyTopic": "daymark-smoke-check",
+      "webhookUrl": "",
+      "autoNotifySamsung": true,
+      "desktopAlertsEnabled": true,
+      "soundEnabled": true,
+      "deviceName": "Windows 10 Desktop"
+    },
+    "subscriptions": [],
+    "updatedAt": "2026-12-04T03:09:17.452Z"
+  }
+}

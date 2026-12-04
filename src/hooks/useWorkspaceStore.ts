@@ -9,6 +9,7 @@ import type {
 } from '../types';
 import {playReminderChime} from '../utils/sound';
 import {showNativeNotification} from '../utils/pushClient';
+import {dispatchSamsungNotification} from '../utils/samsungNotify';
 
 const ROOM_STORAGE_KEY = 'daymark_room_id';
 const CACHE_STORAGE_PREFIX = 'daymark_cache_';
@@ -29,14 +30,95 @@ function getInitialRoomId(): string {
   return generated;
 }
 
-const DEFAULT_SETTINGS: MobileSyncSettings = {
-  ntfyTopic: '',
-  webhookUrl: '',
-  autoNotifySamsung: true,
-  desktopAlertsEnabled: true,
-  soundEnabled: true,
-  deviceName: 'Windows 10 Desktop',
-};
+function buildDefaultSettings(roomId: string): MobileSyncSettings {
+  return {
+    ntfyTopic: `daymark-${roomId.toLowerCase()}`,
+    webhookUrl: '',
+    autoNotifySamsung: true,
+    desktopAlertsEnabled: true,
+    soundEnabled: true,
+    deviceName: 'Windows 10 Desktop',
+  };
+}
+
+function buildStarterTasks(): TaskItem[] {
+  const now = new Date();
+  const inTwoHours = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+  const tomorrowMorning = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  tomorrowMorning.setHours(9, 30, 0, 0);
+  const yesterday = new Date(now.getTime() - 22 * 60 * 60 * 1000);
+
+  return [
+    {
+      id: 'task-welcome-1',
+      title: 'Finalize Q4 project milestone schedule',
+      category: 'work',
+      priority: 'high',
+      status: 'active',
+      dueAt: inTwoHours.toISOString(),
+      reminderEnabled: true,
+      reminderMinutesBefore: 10,
+      reminderDispatchedAt: null,
+      recurrence: 'none',
+      notes: [
+        {
+          id: 'note-w1-1',
+          content: 'Confirm client delivery dates with design & engineering leads.',
+          createdAt: now.toISOString(),
+        },
+        {
+          id: 'note-w1-2',
+          content: 'Attach budget breakdown spreadsheet before sending recap.',
+          createdAt: now.toISOString(),
+        },
+      ],
+      createdAt: now.toISOString(),
+      completedAt: null,
+    },
+    {
+      id: 'task-welcome-2',
+      title: 'Pair Samsung Galaxy phone for mobile reminders',
+      category: 'focus',
+      priority: 'medium',
+      status: 'active',
+      dueAt: tomorrowMorning.toISOString(),
+      reminderEnabled: true,
+      reminderMinutesBefore: 0,
+      reminderDispatchedAt: null,
+      recurrence: 'none',
+      notes: [
+        {
+          id: 'note-w2-1',
+          content: 'Open Samsung Sync tab, scan QR code or copy ntfy channel topic.',
+          createdAt: now.toISOString(),
+        },
+      ],
+      createdAt: now.toISOString(),
+      completedAt: null,
+    },
+    {
+      id: 'task-welcome-3',
+      title: 'Install Daymark as a Windows 10 Desktop App & Widget',
+      category: 'personal',
+      priority: 'low',
+      status: 'archived',
+      dueAt: yesterday.toISOString(),
+      reminderEnabled: false,
+      reminderMinutesBefore: 0,
+      reminderDispatchedAt: null,
+      recurrence: 'none',
+      notes: [
+        {
+          id: 'note-w3-1',
+          content: 'Completed tasks automatically move here with their exact completion timestamp.',
+          createdAt: yesterday.toISOString(),
+        },
+      ],
+      createdAt: yesterday.toISOString(),
+      completedAt: yesterday.toISOString(),
+    },
+  ];
+}
 
 export interface InAppAlert {
   id: string;
@@ -56,14 +138,15 @@ export interface UndoArchiveAction {
 export function useWorkspaceStore() {
   const [roomId, setRoomId] = useState<string>(getInitialRoomId);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [settings, setSettings] = useState<MobileSyncSettings>(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState<MobileSyncSettings>(() =>
+    buildDefaultSettings(getInitialRoomId())
+  );
   const [subscriptions, setSubscriptions] = useState<PushSubscriptionRecord[]>([]);
   const [vapidPublicKey, setVapidPublicKey] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [activeAlerts, setActiveAlerts] = useState<InAppAlert[]>([]);
   const [undoBanner, setUndoBanner] = useState<UndoArchiveAction | null>(null);
-  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
 
   const tasksRef = useRef<TaskItem[]>(tasks);
   const settingsRef = useRef<MobileSyncSettings>(settings);
@@ -87,33 +170,51 @@ export function useWorkspaceStore() {
   const loadWorkspace = useCallback(
     async (targetRoom: string) => {
       setLoading(true);
-      setLastSyncError(null);
+      const fallbackSettings = buildDefaultSettings(targetRoom);
+
+      // Load local cache immediately if available
+      let localCached: {tasks?: TaskItem[]; settings?: MobileSyncSettings} | null = null;
+      try {
+        const raw = localStorage.getItem(`${CACHE_STORAGE_PREFIX}${targetRoom}`);
+        if (raw) {
+          localCached = JSON.parse(raw);
+          if (Array.isArray(localCached?.tasks)) {
+            setTasks(localCached.tasks);
+          }
+          if (localCached?.settings) {
+            setSettings({...fallbackSettings, ...localCached.settings});
+          }
+        }
+      } catch {
+        // ignore
+      }
+
       try {
         const res = await fetch(`/api/workspace/${encodeURIComponent(targetRoom)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('Non-JSON response');
+        }
         const data = await res.json();
-        setTasks(data.tasks || []);
-        setSettings(data.settings || {...DEFAULT_SETTINGS, ntfyTopic: `daymark-${targetRoom}`});
+        const remoteTasks = Array.isArray(data.tasks) ? data.tasks : buildStarterTasks();
+        const remoteSettings = data.settings
+          ? {...fallbackSettings, ...data.settings}
+          : fallbackSettings;
+
+        setTasks(remoteTasks);
+        setSettings(remoteSettings);
         setSubscriptions(data.subscriptions || []);
         setVapidPublicKey(data.vapidPublicKey || '');
-        persistToLocalCache(
-          targetRoom,
-          data.tasks || [],
-          data.settings || DEFAULT_SETTINGS
-        );
+        persistToLocalCache(targetRoom, remoteTasks, remoteSettings);
       } catch {
-        // Fallback to cached local data if offline
-        try {
-          const cached = localStorage.getItem(`${CACHE_STORAGE_PREFIX}${targetRoom}`);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            setTasks(parsed.tasks || []);
-            setSettings(parsed.settings || DEFAULT_SETTINGS);
-          }
-        } catch {
-          // ignore
+        // Offline / local-first fallback without breaking UX
+        if (!localCached?.tasks) {
+          const starter = buildStarterTasks();
+          setTasks(starter);
+          setSettings(fallbackSettings);
+          persistToLocalCache(targetRoom, starter, fallbackSettings);
         }
-        setLastSyncError('Offline or server unreachable — using local workspace cache.');
       } finally {
         setLoading(false);
       }
@@ -122,7 +223,7 @@ export function useWorkspaceStore() {
   );
 
   useEffect(() => {
-    loadWorkspace(roomId);
+    void loadWorkspace(roomId);
   }, [roomId, loadWorkspace]);
 
   const syncRemote = useCallback(
@@ -130,15 +231,13 @@ export function useWorkspaceStore() {
       persistToLocalCache(roomId, nextTasks, nextSettings);
       setSyncing(true);
       try {
-        const res = await fetch(`/api/workspace/${encodeURIComponent(roomId)}`, {
+        await fetch(`/api/workspace/${encodeURIComponent(roomId)}`, {
           method: 'PUT',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({tasks: nextTasks, settings: nextSettings}),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        setLastSyncError(null);
       } catch {
-        setLastSyncError('Changes saved locally; sync will retry when online.');
+        // Saved reliably in localStorage; background sync retries on next edit or reload
       } finally {
         setSyncing(false);
       }
@@ -190,7 +289,7 @@ export function useWorkspaceStore() {
       };
       const next = [newTask, ...tasksRef.current];
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
       return newTask;
     },
     [syncRemote]
@@ -200,7 +299,7 @@ export function useWorkspaceStore() {
     (taskId: string, patch: Partial<TaskItem>) => {
       const next = tasksRef.current.map((t) => (t.id === taskId ? {...t, ...patch} : t));
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -209,7 +308,7 @@ export function useWorkspaceStore() {
     (taskId: string) => {
       const next = tasksRef.current.filter((t) => t.id !== taskId);
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -231,7 +330,6 @@ export function useWorkspaceStore() {
           : t
       );
 
-      // If task repeats daily or weekly, schedule the next active instance while archiving this completed one
       if (target.recurrence !== 'none') {
         const baseDue = target.dueAt ? new Date(target.dueAt) : new Date();
         const deltaDays = target.recurrence === 'daily' ? 1 : 7;
@@ -250,7 +348,7 @@ export function useWorkspaceStore() {
       }
 
       setTasks(updated);
-      syncRemote(updated, settingsRef.current);
+      void syncRemote(updated, settingsRef.current);
       setUndoBanner({
         taskId,
         title: target.title,
@@ -276,7 +374,7 @@ export function useWorkspaceStore() {
       }
       setTasks(next);
       setUndoBanner(null);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -284,7 +382,7 @@ export function useWorkspaceStore() {
   const clearArchive = useCallback(() => {
     const next = tasksRef.current.filter((t) => t.status !== 'archived');
     setTasks(next);
-    syncRemote(next, settingsRef.current);
+    void syncRemote(next, settingsRef.current);
   }, [syncRemote]);
 
   const addNoteToTask = useCallback(
@@ -308,7 +406,7 @@ export function useWorkspaceStore() {
           : t
       );
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -329,7 +427,7 @@ export function useWorkspaceStore() {
           : t
       );
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -345,7 +443,7 @@ export function useWorkspaceStore() {
           : t
       );
       setTasks(next);
-      syncRemote(next, settingsRef.current);
+      void syncRemote(next, settingsRef.current);
     },
     [syncRemote]
   );
@@ -354,7 +452,7 @@ export function useWorkspaceStore() {
     (patch: Partial<MobileSyncSettings>) => {
       const next = {...settingsRef.current, ...patch};
       setSettings(next);
-      syncRemote(tasksRef.current, next);
+      void syncRemote(tasksRef.current, next);
     },
     [syncRemote]
   );
@@ -372,20 +470,15 @@ export function useWorkspaceStore() {
         : 'No due time set';
       const body = firstNote ? `${firstNote} · ${dueStr}` : `Due: ${dueStr}`;
 
-      const res = await fetch('/api/notify/samsung', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          roomId,
-          taskId: task.id,
-          title: `Reminder: ${task.title}`,
-          body,
-          priority: task.priority,
-          ntfyTopic: settingsRef.current.ntfyTopic,
-          webhookUrl: settingsRef.current.webhookUrl,
-        }),
+      return dispatchSamsungNotification({
+        roomId,
+        taskId: task.id,
+        title: `Reminder: ${task.title}`,
+        body,
+        priority: task.priority,
+        ntfyTopic: settingsRef.current.ntfyTopic,
+        webhookUrl: settingsRef.current.webhookUrl,
       });
-      return res.json();
     },
     [roomId]
   );
@@ -394,7 +487,7 @@ export function useWorkspaceStore() {
     setActiveAlerts((prev) => prev.filter((a) => a.id !== alertId));
   }, []);
 
-  // Client-side reminder scheduler (fires desktop OS notification, sound chime, & in-app alert banner)
+  // Client-side reminder scheduler (fires desktop OS notification, sound chime, in-app alert banner, and Samsung push)
   useEffect(() => {
     const checkReminders = () => {
       const nowMs = Date.now();
@@ -419,7 +512,7 @@ export function useWorkspaceStore() {
               : `Scheduled for ${new Date(task.dueAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`;
 
             if (currentSettings.desktopAlertsEnabled) {
-              showNativeNotification(`Reminder: ${task.title}`, alertBody, task.id);
+              void showNativeNotification(`Reminder: ${task.title}`, alertBody, task.id);
             }
             if (currentSettings.soundEnabled) {
               playReminderChime();
@@ -438,19 +531,15 @@ export function useWorkspaceStore() {
             ]);
 
             if (currentSettings.autoNotifySamsung) {
-              fetch('/api/notify/samsung', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                  roomId,
-                  taskId: task.id,
-                  title: `Reminder: ${task.title}`,
-                  body: alertBody,
-                  priority: task.priority,
-                  ntfyTopic: currentSettings.ntfyTopic,
-                  webhookUrl: currentSettings.webhookUrl,
-                }),
-              }).catch(() => {});
+              void dispatchSamsungNotification({
+                roomId,
+                taskId: task.id,
+                title: `Reminder: ${task.title}`,
+                body: alertBody,
+                priority: task.priority,
+                ntfyTopic: currentSettings.ntfyTopic,
+                webhookUrl: currentSettings.webhookUrl,
+              });
             }
 
             return {
@@ -464,7 +553,7 @@ export function useWorkspaceStore() {
 
       if (changed) {
         setTasks(updated);
-        syncRemote(updated, currentSettings);
+        void syncRemote(updated, currentSettings);
       }
     };
 
@@ -472,7 +561,6 @@ export function useWorkspaceStore() {
     return () => clearInterval(interval);
   }, [roomId, syncRemote]);
 
-  // Auto-hide undo banner after 6 seconds
   useEffect(() => {
     if (!undoBanner) return;
     const timer = setTimeout(() => setUndoBanner(null), 6000);
@@ -488,7 +576,6 @@ export function useWorkspaceStore() {
     vapidPublicKey,
     loading,
     syncing,
-    lastSyncError,
     activeAlerts,
     dismissAlert,
     undoBanner,

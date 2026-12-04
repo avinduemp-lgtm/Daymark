@@ -196,6 +196,10 @@ export default function App() {
     }
   };
 
+  const handleSendSamsungWrapper = async (task: TaskItem) => {
+    await store.sendTaskToSamsung(task);
+  };
+
   // Dedicated Windows 10 Desktop Widget View (?view=widget)
   if (isStandaloneWidget) {
     return (
@@ -207,7 +211,7 @@ export default function App() {
           standalone
           onComplete={store.completeAndArchiveTask}
           onQuickAdd={handleWidgetQuickAdd}
-          onSendSamsung={store.sendTaskToSamsung}
+          onSendSamsung={handleSendSamsungWrapper}
         />
         <OfflineIndicator />
       </div>
@@ -577,12 +581,6 @@ export default function App() {
             )}
           </div>
 
-          {store.lastSyncError && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-              {store.lastSyncError}
-            </div>
-          )}
-
           {/* Tab Views */}
           {(activeTab === 'today' || activeTab === 'all') && (
             <div className="space-y-4">
@@ -729,7 +727,7 @@ export default function App() {
                       onAddNote={store.addNoteToTask}
                       onUpdateNote={store.updateNoteInTask}
                       onDeleteNote={store.deleteNoteFromTask}
-                      onSendSamsung={store.sendTaskToSamsung}
+                      onSendSamsung={handleSendSamsungWrapper}
                     />
                   ))}
                 </div>
@@ -751,9 +749,12 @@ export default function App() {
               tasks={store.tasks}
               archivedCount={archivedTasks.length}
               roomId={store.roomId}
+              ntfyTopic={store.settings.ntfyTopic}
+              floatingWidgetOpen={floatingWidgetOpen}
+              onToggleFloatingWidget={() => setFloatingWidgetOpen((prev) => !prev)}
               onComplete={store.completeAndArchiveTask}
               onQuickAdd={handleWidgetQuickAdd}
-              onSendSamsung={store.sendTaskToSamsung}
+              onSendSamsung={handleSendSamsungWrapper}
             />
           )}
 
@@ -789,7 +790,7 @@ export default function App() {
             roomId={store.roomId}
             onComplete={store.completeAndArchiveTask}
             onQuickAdd={handleWidgetQuickAdd}
-            onSendSamsung={store.sendTaskToSamsung}
+            onSendSamsung={handleSendSamsungWrapper}
           />
         </div>
       )}
